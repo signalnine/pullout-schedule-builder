@@ -1,0 +1,7 @@
+test/_solver.js
+
+# Real student data, setup files, old history: never commit (this repo is public)
+private/
+
+# Machine-specific notes (deploy details etc.)
+CLAUDE.local.md

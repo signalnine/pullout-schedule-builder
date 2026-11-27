@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pullout Schedule Builder</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #2b2a27; --muted: #7a776f;
+    --line: #e7e4dd; --accent: #4f6df5;
+    --math: #dbeafe; --math-ink: #1d4ed8; --math-edge: #93c5fd;
+    --read: #d1fae5; --read-ink: #047857; --read-edge: #6ee7b7;
+    --sel:  #fef3c7; --sel-ink:  #b45309; --sel-edge:  #fcd34d;
+    --oth:  #ede9fe; --oth-ink:  #6d28d9; --oth-edge:  #c4b5fd;
+    --err: #dc2626; --err-bg: #fee2e2; --warn: #b45309; --warn-bg: #fef3c7;
+    --ok: #047857; --ok-bg: #d1fae5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 22px;
+           display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 700; }
+  header .sub { color: var(--muted); font-size: 12.5px; }
+  .spacer { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+           border-radius: 9px; padding: 7px 14px; cursor: pointer; }
+  button:hover { border-color: #c9c5bb; background: #fbfaf8; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #3f5ce0; }
+  button.small { padding: 3px 9px; font-size: 12.5px; border-radius: 7px; }
+  .tabs { display: flex; gap: 4px; padding: 10px 22px 0; }
+  .tab { padding: 8px 16px; border-radius: 9px 9px 0 0; border: 1px solid transparent; cursor: pointer;
+         color: var(--muted); font-weight: 600; }
+  .tab.active { background: var(--card); border: 1px solid var(--line); border-bottom-color: var(--card); color: var(--ink); }
+  main { padding: 18px 22px 60px; max-width: 1200px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .card h3 { font-size: 13.5px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  /* status pills */
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .pill { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; font-size: 12.5px; }
+  .pill b { font-weight: 700; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .pill.err { background: var(--err-bg); color: var(--err); border-color: transparent; }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  /* warnings */
+  .warnbox { border-radius: 10px; padding: 9px 13px; margin: 5px 0; font-size: 13px; }
+  .warnbox.error { background: var(--err-bg); color: #7f1d1d; }
+  .warnbox.info { background: var(--warn-bg); color: #78350f; }
+  .warnbox.allgood { background: var(--ok-bg); color: #064e3b; }
+  /* week grid */
+  .week { display: grid; grid-template-columns: 52px repeat(var(--days, 5), 1fr); gap: 6px; }
+  .dayhead { text-align: center; font-weight: 700; padding: 4px 0 6px; }
+  .daymin { text-align: center; color: var(--muted); font-size: 11.5px; margin-top: -4px; padding-bottom: 4px; }
+  .timecol { position: relative; }
+  .timecol .tl { position: absolute; right: 6px; transform: translateY(-7px); font-size: 10.5px; color: var(--muted); }
+  .daycol { position: relative; background: #fbfaf8; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .hourline { position: absolute; left: 0; right: 0; border-top: 1px dashed #e3e0d8; }
+  .blk { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 2px 6px; overflow: hidden;
+         font-size: 11px; line-height: 1.25; border: 1px solid; cursor: default; }
+  .blk .who { font-weight: 700; font-size: 11.5px; }
+  .blk .what { opacity: .85; }
+  .blk.math { background: var(--math); color: var(--math-ink); border-color: var(--math-edge); }
+  .blk.reading { background: var(--read); color: var(--read-ink); border-color: var(--read-edge); }
+  .blk.sel { background: var(--sel); color: var(--sel-ink); border-color: var(--sel-edge); }
+  .blk.other { background: var(--oth); color: var(--oth-ink); border-color: var(--oth-edge); }
+  .blk.blocked { background: #eceae5; color: #8a867c; border-color: #d8d4ca; }
+  .blk.lunch { background: repeating-linear-gradient(45deg, #fdf3e6, #fdf3e6 6px, #f9ead8 6px, #f9ead8 12px);
+               color: #9a5b18; border-color: #eec89b; }
+  .legend { display: flex; gap: 14px; margin: 10px 2px 0; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid; }
+  /* tables */
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px; border-bottom: 1px solid #f0eee8; vertical-align: middle; }
+  .statusok { color: var(--ok); font-weight: 700; }
+  .statusbad { color: var(--err); font-weight: 700; }
+  /* forms */
+  input[type=text], input[type=number], input[type=time], select, textarea {
+    font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: #fff; color: var(--ink); }
+  input[type=number] { width: 76px; }
+  input[type=time] { width: 106px; }
+  textarea { width: 100%; resize: vertical; }
+  label.inline { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 13px; }
+  .settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; }
+  .settings-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+  .settings-grid .hint { font-weight: 400; }
+  .grouprow { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: var(--card); }
+  .grouprow .rowline { margin-top: 5px; }
+  .grouphead { display: flex; align-items: center; gap: 9px; }
+  .avatar.sm { width: 30px; height: 30px; font-size: 12px; }
+  .glabel { font-size: 12.5px; font-weight: 700; min-width: 76px; }
+  .settings-grid .inline { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+  .settings-grid .inline input[type=checkbox] { width: auto; margin: 0; }
+  /* student cards */
+  .stucard { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+  .stuhead { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #fbfaf8; cursor: pointer; }
+  .stuhead .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff;
+                     display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12.5px; flex: none; }
+  .stuhead .meta { color: var(--muted); font-size: 12.5px; }
+  .stubody { padding: 12px 16px; border-top: 1px solid var(--line); display: none; }
+  .stucard.open .stubody { display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips label { border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; cursor: pointer; font-size: 12.5px;
+                 display: inline-flex; gap: 5px; align-items: center; background: #fff; }
+  .chips label.on { background: #eef1ff; border-color: #b8c4ff; color: #2c3fb0; font-weight: 600; }
+  .chips input { display: none; }
+  .needrow { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  .rowline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .danger { color: var(--err); }
+  .savestatus { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted); margin-top: -6px; }
+  .savestatus.bad { color: var(--warn); }
+  button.linkish { border: none; background: none; padding: 0 0 0 8px; color: var(--muted); text-decoration: underline; font-size: 12px; }
+  button.linkish:hover { color: var(--ink); background: none; }
+  .demobanner { background: #eef1ff; color: #2c3fb0; border-bottom: 1px solid #b8c4ff; padding: 9px 22px;
+                display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .emptystate { text-align: center; padding: 28px 18px; }
+  .emptystate h2 { font-size: 17px; }
+  .emptystate .rowline { justify-content: center; }
+  .footer-note { color: var(--muted); font-size: 12px; margin-top: 26px; }
+  /* print */
+  .printonly { display: none; }
+  @media print {
+    header, .tabs, .noprint, button { display: none !important; }
+    body { background: #fff; font-size: 11px; }
+    main { padding: 0; max-width: none; }
+    .card { border: none; padding: 4px 0; margin: 0 0 8px; }
+    .week { gap: 3px; }
+    .printonly { display: block; }
+    @page { size: landscape; margin: 10mm; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Pullout Schedule Builder</h1>
+    <div class="sub">Weekly special-ed pullout scheduling &middot; groups, minutes, lunches &amp; specials handled automatically</div>
+  </div>
+  <div class="spacer"></div>
+  <button class="noprint" onclick="doShuffle()" title="Generate a different arrangement that still follows every rule">&#x1F500; Try another arrangement</button>
+  <button class="noprint" onclick="window.print()">&#x1F5A8; Print</button>
+  <button class="noprint" onclick="saveSetup()" title="Download your students and settings as a file you can load later">&#x1F4BE; Save setup</button>
+  <button class="noprint" onclick="document.getElementById('loadfile').click()">&#x1F4C2; Load setup</button>
+  <input type="file" id="loadfile" accept=".json" style="display:none" onchange="loadSetup(event)">
+  <button class="primary" onclick="generate()">Generate schedule</button>
+  <div class="savestatus noprint"><span id="savestatus"></span>
+    <button class="linkish" onclick="forgetThisComputer()" title="Remove your students and settings from this browser (use on a shared computer)">Forget this computer</button></div>
+</header>
+
+<div id="demobanner" class="demobanner noprint" style="display:none">
+  <span><b>Demo mode</b> &mdash; made-up students. Change anything you like; nothing is saved.</span>
+  <div class="spacer"></div>
+  <button class="small" onclick="keepDemo()">Keep this as my setup</button>
+  <button class="small" onclick="exitDemo()">Exit demo</button>
+</div>
+
+<div class="tabs noprint">
+  <div class="tab active" data-tab="schedule" onclick="showTab('schedule')">Schedule</div>
+  <div class="tab" data-tab="students" onclick="showTab('students')">Students</div>
+  <div class="tab" data-tab="grouping" onclick="showTab('grouping')">Grouping</div>
+  <div class="tab" data-tab="rules" onclick="showTab('rules')">School day &amp; rules</div>
+</div>
+
+<main>
+  <div class="printonly card"><h2>Weekly Pullout Schedule</h2></div>
+
+  <section id="tab-schedule">
+    <div class="pills" id="pills"></div>
+    <div id="warnings"></div>
+    <div class="card">
+      <h2>Week at a glance</h2>
+      <div class="week" id="weekgrid"></div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--math);border-color:var(--math-edge)"></span>Math</span>
+        <span><span class="dot" style="background:var(--read);border-color:var(--read-edge)"></span>Reading</span>
+        <span><span class="dot" style="background:var(--sel);border-color:var(--sel-edge)"></span>SEL / Any</span>
+        <span><span class="dot" style="background:var(--oth);border-color:var(--oth-edge)"></span>Other subject</span>
+        <span><span class="dot" style="background:#eceae5;border-color:#d8d4ca"></span>Teacher unavailable</span>
+        <span><span class="dot" style="background:#f9ead8;border-color:#eec89b"></span>Your lunch</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Minutes check &mdash; is everyone getting their IEP minutes?</h2>
+      <table id="minutes-table"></table>
+    </div>
+    <div class="card noprint">
+      <h2>Share</h2>
+      <div class="rowline">
+        <button onclick="copyText()">&#x1F4CB; Copy schedule as text</button>
+        <span class="hint" id="copystatus"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-students" style="display:none">
+    <div class="card noprint">
+      <p class="hint" style="margin:0">Set each student's weekly minutes, who they can and can't be grouped with, and whether they should be pulled alone.
+      Then click <b>Generate schedule</b>. &ldquo;Never group with&rdquo; is a hard safety rule &mdash; the schedule will never break it.</p>
+    </div>
+    <div id="stulist"></div>
+    <div class="rowline noprint">
+      <button onclick="addStudent()">+ Add student</button>
+      <div class="spacer"></div>
+      <button class="small" onclick="startNewYear()" title="Clear every student but keep grade times, subjects and rules">Start new year&hellip;</button>
+    </div>
+  </section>
+
+  <section id="tab-grouping" style="display:none">
+    <div class="card noprint">
+      <h2>Who can be pulled together</h2>
+      <p class="hint" style="margin:0 0 4px">Every student, in one place. <b>Never group with</b> is a hard safety rule and is never broken.
+      <b>Alone unless listed</b> means the student is only ever grouped with someone you tick under &ldquo;OK with&rdquo;.
+      Change anything here and the box below re-checks straight away whether the week still fits.</p>
+    </div>
+    <div id="grouping-impact"></div>
+    <div class="card noprint">
+      <h2>Group limits</h2>
+      <div class="settings-grid" id="grouping-grid"></div>
+    </div>
+    <div class="card noprint">
+      <h2>Per student</h2>
+      <div id="grouping-list"></div>
+    </div>
+  </section>
+
+  <section id="tab-rules" style="display:none">
+    <div class="card">
+      <h2>Grade schedules (lunch &amp; specials)</h2>
+      <p class="hint">Pullouts never overlap lunch. Specials can be overlapped by a few minutes if you allow it below.</p>
+      <table id="grades-table"></table>
+      <button class="small noprint" onclick="addGrade()">+ Add grade / class</button>
+      <span class="hint noprint">Two homerooms with different lunches? Add a row for each and give them the same grade level.</span>
+    </div>
+    <div class="card">
+      <h2>Subjects</h2>
+      <p class="hint">The choices offered for each student's weekly minutes. Renaming one updates every student who has it.</p>
+      <div id="subjects-list"></div>
+      <button class="small noprint" onclick="addSubject()">+ Add subject</button>
+    </div>
+    <div class="card">
+      <h2>Scheduling rules</h2>
+      <div class="settings-grid" id="settings-grid"></div>
+    </div>
+    <div class="card">
+      <h2>Times you're unavailable</h2>
+      <p class="hint">Duties, meetings, co-teaching blocks &mdash; nothing gets scheduled during these. (If another sped teacher can cover a time for you, you can also use this the other way: block everything <i>except</i> the covered time on a copy of the setup.)</p>
+      <div id="blocked-list"></div>
+      <button class="small noprint" onclick="addBlocked()">+ Add unavailable time</button>
+    </div>
+  </section>
+
+  <div class="footer-note">All rules (group size, lunches, specials, who can't be together) are re-checked every time you generate. Red warnings mean something needs attention; the schedule never silently breaks a safety rule.</div>
+</main>
+
+<script>
+// Pullout schedule solver — shared between the web tool and node tests.
+// Times are minutes since midnight. Days: 0=Mon..4=Fri.
+
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+
+function t(h, m) { return h * 60 + m; }
+function fmtTime(mins) {
+  let h = Math.floor(mins / 60), m = mins % 60;
+  const ap = h >= 12 ? "PM" : "AM";
+  h = h % 12; if (h === 0) h = 12;
+  return h + ":" + String(m).padStart(2, "0") + " " + ap;
+}
+
+// ---------- Default data ----------
+
+function defaultGrades() {
+  return [
+    { id: "K", label: "Kindergarten", num: 0, earliestPull: t(8,15), lunch: [t(12,10), t(12,40)], specials: [t(12,45), t(13,30)] },
+    { id: "1", label: "1st grade",    num: 1, earliestPull: t(8,15), lunch: [t(12,10), t(12,40)], specials: [t(13,45), t(14,30)] },
+    { id: "2", label: "2nd grade",    num: 2, earliestPull: t(8,15), lunch: [t(11,50), t(12,20)], specials: [t(14,45), t(15,36)] },
+    { id: "3", label: "3rd grade",    num: 3, earliestPull: t(8,0),  lunch: [t(11,30), t(12,0)],  specials: [t(10,0),  t(10,45)] },
+    { id: "4", label: "4th grade",    num: 4, earliestPull: t(8,0),  lunch: [t(11,30), t(12,0)],  specials: [t(10,45), t(11,30)] },
+    { id: "5", label: "5th grade",    num: 5, earliestPull: t(8,0),  lunch: [t(11,30), t(12,0)],  specials: [t(9,15),  t(10,0)] },
+  ];
+}
+
+// soloMode: 'always' = never grouped; 'preferred' = only grouped with okWith list; 'open' = groupable
+// A new teacher starts with an empty caseload. Real student data only ever lives in her
+// browser (autosave) or in setup files she saves; never in this page.
+function defaultStudents() { return []; }
+
+// A made-up caseload for the demo. Invented initials, generic notes, chosen so every
+// grouping rule shows up: groups, always-alone, never-with, and alone-unless-OK-with.
+function demoStudents() {
+  const st = (id, grade, level, soloMode, needs, notes, extra) =>
+    Object.assign({ id, grade, level, soloMode, okWith: [], notWith: [], needs, notes }, extra);
+  return [
+    st("AM", "1", 0, "open", [{ subject: "Math", minutes: 90 }, { subject: "Reading", minutes: 90 }],
+      "Demo student. Works well in a small group."),
+    st("BT", "1", 0, "open", [{ subject: "Reading", minutes: 90 }],
+      "Demo student. Same level as AM, so they're often grouped."),
+    st("CK", "3", 1, "always", [{ subject: "Math", minutes: 120 }],
+      "Demo student. Behavior plan says 1:1 only, so always pulled alone."),
+    st("DP", "3", 2, "open", [{ subject: "Math", minutes: 90 }, { subject: "Reading", minutes: 60 }],
+      "Demo student. Never grouped with EW.", { notWith: ["EW"] }),
+    st("EW", "4", 2, "open", [{ subject: "Math", minutes: 90 }],
+      "Demo student. Never grouped with DP.", { notWith: ["DP"] }),
+    st("GR", "5", 3, "preferred", [{ subject: "Reading", minutes: 120 }],
+      "Demo student. Prefers 1:1, but OK with HM.", { okWith: ["HM"] }),
+    st("HM", "5", 3, "open", [{ subject: "Reading", minutes: 120 }, { subject: "SEL / Any", minutes: 60 }],
+      "Demo student."),
+    st("KO", "K", 0, "open", [{ subject: "SEL / Any", minutes: 60 }],
+      "Demo student. Social-emotional check-ins."),
+  ];
+}
+
+function defaultSettings() {
+  return {
+    dayStart: t(8,0),
+    dayEnd: t(15,36),
+    maxGroupSize: 4,
+    preferredSessionLen: 30,
+    minSessionLen: 20,
+    maxSessionLen: 45,
+    specialsOverlapAllowed: 10,   // minutes a pull may overlap specials
+    transitionMinutes: 0,          // buffer between consecutive groups
+    maxGradeGap: 2,                // widest grade span allowed inside a group
+    maxLevelGap: 1,                // widest academic-level span (okWith pairs bypass)
+    days: 4,                       // 4-day school week: Monday through Thursday
+    blockedTimes: [],              // {day: 0..days-1 or -1 for every day, start, end, label}
+    // Her own lunch: a protected break the solver places somewhere in the window,
+    // picking a different slot each day to work around that day's pulls.
+    teacherLunch: { enabled: true, minutes: 30, windowStart: t(11,0), windowEnd: t(14,0) },
+    subjects: ["Math", "Reading", "Writing", "SEL / Any", "Other"],
+  };
+}
+
+// ---------- Session splitting ----------
+// Split weekly minutes into sessions. Prefer equal sessions of preferredSessionLen;
+// fall back to other lengths that divide evenly; otherwise pad one session.
+function splitSessions(minutes, settings) {
+  const pref = settings.preferredSessionLen;
+  // Never ask for more sessions than there are school days, or a subject would
+  // need a day that doesn't exist (matters on a 4-day week).
+  const maxSessions = Math.max(1, settings.days || 5);
+  const cand = [pref];
+  for (let L = settings.minSessionLen; L <= settings.maxSessionLen; L += 5) {
+    if (L !== pref) cand.push(L);
+  }
+  // exact-divide candidates, one session per school day at most, closest to preferred wins
+  let best = null;
+  for (const L of cand) {
+    if (minutes % L === 0) {
+      const n = minutes / L;
+      if (n >= 1 && n <= maxSessions) {
+        const score = Math.abs(L - pref) + n * 0.1;
+        if (!best || score < best.score) best = { score, list: Array(n).fill(L) };
+      }
+    }
+  }
+  if (best) return best.list;
+  // no clean divide: n sessions of pref + remainder folded in
+  const n = Math.min(maxSessions, Math.max(1, Math.floor(minutes / pref)));
+  const list = Array(n).fill(pref);
+  let r = minutes - n * pref;
+  let i = 0;
+  while (r > 0) { const add = Math.min(5, r); list[i % n] += add; r -= add; i++; }
+  return list.sort((a, b) => b - a);
+}
+
+// ---------- Compatibility ----------
+function compatible(a, b, settings, grades) {
+  if (a.id === b.id) return false;
+  if (a.notWith.includes(b.id) || b.notWith.includes(a.id)) return false;
+  if (a.soloMode === "always" || b.soloMode === "always") return false;
+  const aOk = a.okWith.includes(b.id), bOk = b.okWith.includes(a.id);
+  if (a.soloMode === "preferred" && !aOk) return false;
+  if (b.soloMode === "preferred" && !bOk) return false;
+  if (aOk || bOk) return true; // explicit allow bypasses gap checks
+  const ga = gradeLevel(a, grades || []), gb = gradeLevel(b, grades || []);
+  if (ga === null || gb === null) return false; // unknown grade level: don't guess
+  if (Math.abs(ga - gb) > settings.maxGradeGap) return false;
+  if (Math.abs(a.level - b.level) > settings.maxLevelGap) return false;
+  return true;
+}
+// Grade level (PreK=-1, K=0, 1..12) for the grade-gap rule. Grades are editable, so the
+// id is just a key; the level lives in grade.num. Saves from before grades were editable
+// have no num, so fall back to parsing the id. null when unknown.
+function gradeLevel(student, grades) {
+  const g = gradeOf(student, grades);
+  if (g && Number.isFinite(g.num)) return g.num;
+  return parseGradeId(student.grade);
+}
+function parseGradeId(id) {
+  const v = String(id).trim().toUpperCase();
+  if (v === "K") return 0;
+  if (v === "PREK" || v === "PK") return -1;
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) && String(n) === v ? n : null;
+}
+
+// ---------- Availability ----------
+function gradeOf(student, grades) { return grades.find(g => g.id === student.grade); }
+
+function overlap(a1, a2, b1, b2) { return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1)); }
+
+// Returns null if hard-blocked, else { specialsOverlap }
+function studentWindowOk(student, grades, settings, start, end, specialsCap) {
+  const g = gradeOf(student, grades);
+  if (!g) return null;
+  if (start < g.earliestPull || start < settings.dayStart) return null;
+  if (end > settings.dayEnd) return null;
+  if (overlap(start, end, g.lunch[0], g.lunch[1]) > 0) return null;
+  const so = overlap(start, end, g.specials[0], g.specials[1]);
+  const cap = specialsCap === undefined ? settings.specialsOverlapAllowed : specialsCap;
+  if (so > cap) return null;
+  return { specialsOverlap: so };
+}
+
+// ---------- Solver ----------
+// Deterministic PRNG so results are reproducible for a given seed.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Multi-restart wrapper: run the greedy many times with jittered orderings, keep the best.
+function solve(students, grades, settings, opts) {
+  opts = opts || {};
+  const restarts = opts.restarts || 80;
+  const seed = opts.seed === undefined ? 1 : opts.seed;
+  let best = null, clean = false;
+  for (let r = 0; r < restarts; r++) {
+    const rand = mulberry32(seed * 7919 + r * 104729 + 13);
+    const result = solveOnce(students, grades, settings, r === 0 ? null : rand);
+    const errs = result.warnings.filter(w => w.level === "error").length;
+    const unplacedMin = result.unplaced.reduce((a, u) => a + u.len, 0);
+    const soTotal = result.warnings.filter(w => w.level !== "error").length;
+    const score = unplacedMin * 1000 + errs * 500 + soTotal * 5 + result.blocks.length;
+    if (!best || score < best.score) best = { score, result };
+    if (errs === 0 && unplacedMin === 0 && soTotal === 0) clean = true;
+    if (clean && r >= 25) break; // found a clean schedule and explored enough for grouping quality
+  }
+  return best.result;
+}
+
+function solveOnce(students, grades, settings, rand) {
+  const byId = Object.fromEntries(students.map(s => [s.id, s]));
+  // Build sessions: {student, subject, len}
+  const sessions = [];
+  for (const s of students) {
+    for (const need of s.needs) {
+      if (!need.minutes || need.minutes <= 0) continue;
+      for (const len of splitSessions(need.minutes, settings)) {
+        sessions.push({ student: s.id, subject: need.subject, len });
+      }
+    }
+  }
+  // Order: solo-always first, then by student weekly load desc, longer sessions first
+  const load = {};
+  for (const s of students) load[s.id] = s.needs.reduce((a, n) => a + (n.minutes || 0), 0);
+  const soloRank = { always: 0, preferred: 1, open: 2 };
+  // Sort by constrainedness; when a PRNG is provided, add jitter so restarts explore
+  // different orderings.
+  for (const s of sessions) {
+    const st = byId[s.student];
+    const jitter = rand ? rand() * 3 : 0;
+    s._k = soloRank[st.soloMode] * 10 - load[s.student] / 100 - s.len / 100 + jitter;
+  }
+  sessions.sort((a, b) => a._k - b._k || a.student.localeCompare(b.student));
+
+  const blocks = []; // {day, start, len, subject, members:[ids]}
+  const unplaced = [];
+
+  // Her own lunch is reserved BEFORE any pull is placed, so it can never be
+  // squeezed out. Each day gets its own slot inside the window; restarts try
+  // different slots and the scorer keeps whichever leaves the pulls fitting.
+  const LU = settings.teacherLunch || { enabled: false };
+  const lunch = [];
+  for (let day = 0; day < settings.days; day++) {
+    if (!LU.enabled) { lunch.push(null); continue; }
+    const cand = [];
+    for (let s = LU.windowStart; s + LU.minutes <= LU.windowEnd; s += 5) {
+      if (s < settings.dayStart || s + LU.minutes > settings.dayEnd) continue;
+      if ((settings.blockedTimes || []).some(bt =>
+        (bt.day === -1 || bt.day === day) && overlap(s, s + LU.minutes, bt.start, bt.end) > 0)) continue;
+      cand.push(s);
+    }
+    if (!cand.length) { lunch.push(null); continue; }
+    // Restart 0 has no PRNG and must stay deterministic: take the slot nearest noon.
+    const noon = t(12, 0);
+    lunch.push({
+      start: rand ? cand[Math.floor(rand() * cand.length)]
+                  : cand.reduce((a, b) => Math.abs(b - noon) < Math.abs(a - noon) ? b : a),
+      len: LU.minutes,
+    });
+  }
+
+  const teacherBusy = (day, start, end, ignore) => {
+    const buf = settings.transitionMinutes;
+    if ((settings.blockedTimes || []).some(bt => (bt.day === -1 || bt.day === day) && overlap(start, end, bt.start, bt.end) > 0)) return true;
+    const lu = lunch[day];
+    if (lu && overlap(start, end, lu.start, lu.start + lu.len) > 0) return true;
+    return blocks.some(b => b !== ignore && b.day === day && overlap(start, end, b.start - buf, b.start + b.len + buf) > 0);
+  };
+  const studentBusy = (id, day, start, end) =>
+    blocks.some(b => b.day === day && b.members.includes(id) && overlap(start, end, b.start, b.start + b.len) > 0);
+  const studentSubjectCount = (id, subject, day) =>
+    blocks.filter(b => b.day === day && b.subject === subject && b.members.includes(id)).length;
+  const studentDayCount = (id, day) =>
+    blocks.filter(b => b.day === day && b.members.includes(id)).length;
+
+  const tryPlace = (sess, relax) => {
+    const stu = byId[sess.student];
+    const maxPerSubjDay = relax.maxPerSubjectDay;
+    const specialsCap = relax.specialsCap;
+    let best = null;
+
+    // Option A: join an existing block (same subject & length, compatible, capacity)
+    for (const b of blocks) {
+      if (b.subject !== sess.subject || b.len !== sess.len) continue;
+      if (b.members.length >= settings.maxGroupSize) continue;
+      if (b.members.includes(stu.id)) continue;
+      if (!b.members.every(mid => compatible(stu, byId[mid], settings, grades))) continue;
+      const end = b.start + b.len;
+      const win = studentWindowOk(stu, grades, settings, b.start, end, specialsCap);
+      if (!win) continue;
+      if (studentBusy(stu.id, b.day, b.start, end)) continue;
+      if (studentSubjectCount(stu.id, sess.subject, b.day) >= maxPerSubjDay) continue;
+      let pen = win.specialsOverlap * 8 - 60; // join bonus
+      pen += studentDayCount(stu.id, b.day) * 15;
+      pen += (b.members.length - 1) * 10; // mildly prefer smaller groups
+      if (!best || pen < best.pen) best = { pen, join: b };
+    }
+
+    // Option B: new block
+    for (let day = 0; day < settings.days; day++) {
+      if (studentSubjectCount(stu.id, sess.subject, day) >= maxPerSubjDay) continue;
+      for (let start = settings.dayStart; start + sess.len <= settings.dayEnd; start += 5) {
+        const end = start + sess.len;
+        const win = studentWindowOk(stu, grades, settings, start, end, specialsCap);
+        if (!win) continue;
+        if (teacherBusy(day, start, end, null)) continue;
+        if (studentBusy(stu.id, day, start, end)) continue;
+        let pen = win.specialsOverlap * 8;
+        pen += studentDayCount(stu.id, day) * 15;         // spread a student's day
+        pen += (start - settings.dayStart) * 0.02;        // pack early
+        pen += dayLoad(blocks, day) * 0.05;               // balance days
+        if (!best || pen < best.pen) best = { pen, day, start };
+      }
+    }
+
+    if (!best) return false;
+    if (best.join) best.join.members.push(stu.id);
+    else blocks.push({ day: best.day, start: best.start, len: sess.len, subject: sess.subject, members: [stu.id] });
+    return true;
+  };
+
+  // Pass 1: normal rules. Pass 2: allow 2 sessions of a subject in one day.
+  // Pass 3: additionally allow pulling through specials (she does this when necessary).
+  const relaxations = [
+    { maxPerSubjectDay: 1, specialsCap: settings.specialsOverlapAllowed },
+    { maxPerSubjectDay: 2, specialsCap: settings.specialsOverlapAllowed },
+    { maxPerSubjectDay: 2, specialsCap: 999 },
+  ];
+  let pending = sessions;
+  for (const relax of relaxations) {
+    const still = [];
+    for (const sess of pending) if (!tryPlace(sess, relax)) still.push(sess);
+    pending = still;
+    if (!pending.length) break;
+  }
+  // Pass 4: split stubborn sessions in half and try the halves anywhere.
+  if (pending.length) {
+    const still = [];
+    for (const sess of pending) {
+      const h1 = Math.ceil(sess.len / 2 / 5) * 5, h2 = sess.len - h1;
+      if (h2 >= settings.minSessionLen) {
+        const a = { student: sess.student, subject: sess.subject, len: h1 };
+        const b = { student: sess.student, subject: sess.subject, len: h2 };
+        const okA = tryPlace(a, relaxations[2]);
+        const okB = tryPlace(b, relaxations[2]);
+        if (okA && okB) continue;
+        if (!okA && !okB) { still.push(sess); continue; }
+        still.push(okA ? b : a);
+      } else still.push(sess);
+    }
+    pending = still;
+  }
+  unplaced.push(...pending);
+
+  blocks.sort((a, b) => a.day - b.day || a.start - b.start);
+  return { blocks, unplaced, lunch, warnings: audit(blocks, unplaced, students, grades, settings, lunch) };
+}
+
+function dayLoad(blocks, day) {
+  return blocks.filter(b => b.day === day).reduce((a, b) => a + b.len, 0);
+}
+
+// ---------- Audit ----------
+function audit(blocks, unplaced, students, grades, settings, lunch) {
+  const byId = Object.fromEntries(students.map(s => [s.id, s]));
+  const warnings = [];
+
+  // Her lunch: must exist every day and must stay clear of every pull.
+  const LU = settings.teacherLunch || { enabled: false };
+  if (LU.enabled) {
+    for (let day = 0; day < settings.days; day++) {
+      const lu = (lunch || [])[day];
+      if (!lu) {
+        warnings.push({ level: "error", text: `No ${LU.minutes}-minute lunch fits between ${fmtTime(LU.windowStart)} and ${fmtTime(LU.windowEnd)} on ${DAY_NAMES[day]} — widen the window or remove a blocked time.` });
+        continue;
+      }
+      for (const b of blocks) {
+        if (b.day !== day) continue;
+        if (overlap(b.start, b.start + b.len, lu.start, lu.start + lu.len) > 0)
+          warnings.push({ level: "error", text: `Your lunch on ${DAY_NAMES[day]} collides with ${b.members.join(", ")} — should never happen` });
+      }
+    }
+  }
+  const scheduled = {};
+  for (const b of blocks) {
+    for (const id of b.members) {
+      scheduled[id] = scheduled[id] || {};
+      scheduled[id][b.subject] = (scheduled[id][b.subject] || 0) + b.len;
+    }
+    // specials overlap notices
+    for (const id of b.members) {
+      const g = gradeOf(byId[id], grades);
+      const so = overlap(b.start, b.start + b.len, g.specials[0], g.specials[1]);
+      if (so > 0) warnings.push({ level: "info", text: `${id} overlaps specials by ${so} min on ${DAY_NAMES[b.day]} (${fmtTime(b.start)}–${fmtTime(b.start + b.len)})` });
+      if (overlap(b.start, b.start + b.len, g.lunch[0], g.lunch[1]) > 0)
+        warnings.push({ level: "error", text: `${id} pulled during lunch on ${DAY_NAMES[b.day]} — should never happen` });
+    }
+    if (b.members.length > settings.maxGroupSize)
+      warnings.push({ level: "error", text: `Group of ${b.members.length} exceeds max size on ${DAY_NAMES[b.day]} ${fmtTime(b.start)}` });
+    // pairwise incompatibility double-check
+    for (let i = 0; i < b.members.length; i++)
+      for (let j = i + 1; j < b.members.length; j++) {
+        const A = byId[b.members[i]], B = byId[b.members[j]];
+        if (A.notWith.includes(B.id) || B.notWith.includes(A.id) || A.soloMode === "always" || B.soloMode === "always")
+          warnings.push({ level: "error", text: `${A.id} and ${B.id} grouped together despite a hard rule (${DAY_NAMES[b.day]} ${fmtTime(b.start)})` });
+      }
+  }
+  for (const s of students) {
+    for (const need of s.needs) {
+      const got = (scheduled[s.id] && scheduled[s.id][need.subject]) || 0;
+      if (got < need.minutes)
+        warnings.push({ level: "error", kind: "shortfall", text: `${s.id} ${need.subject}: only ${got} of ${need.minutes} weekly minutes scheduled` });
+    }
+  }
+  for (const u of unplaced)
+    warnings.push({ level: "error", kind: "unplaced", text: `Could not place: ${u.student} ${u.subject} ${u.len} min` });
+  return warnings;
+}
+
+// ---------- Setup files ----------
+// Validates a setup (from a saved file or the browser's autosave) and brings older
+// saves up to date. Throws if it isn't a setup at all.
+function normalizeSetup(data) {
+  if (!data || typeof data !== "object" || !Array.isArray(data.students) || !Array.isArray(data.grades)
+      || !data.settings || typeof data.settings !== "object")
+    throw new Error("not a setup");
+  const settings = Object.assign(defaultSettings(), data.settings);
+  if (!Array.isArray(settings.subjects)) settings.subjects = defaultSettings().subjects;
+  settings.subjects = settings.subjects.slice();
+  for (const s of data.students) for (const n of (s.needs || []))
+    if (n.subject && !settings.subjects.includes(n.subject)) settings.subjects.push(n.subject);
+  const grades = data.grades.map(g => {
+    const out = Object.assign({}, g);
+    if (!Number.isFinite(out.num)) { const n = parseGradeId(out.id); out.num = n === null ? 0 : n; }
+    if (!out.label) out.label = String(out.id);
+    return out;
+  });
+  return { students: data.students, grades, settings, seed: data.seed || 1 };
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { t, fmtTime, DAY_NAMES, defaultGrades, defaultStudents, demoStudents, defaultSettings, splitSessions, compatible, solve, audit, overlap, gradeOf, gradeLevel, normalizeSetup };
+}
+
+</script>
+<script>
+// ---------------- App state ----------------
+let state = {
+  students: defaultStudents(),
+  grades: defaultGrades(),
+  settings: defaultSettings(),
+  seed: 1,
+  result: null,
+};
+
+const LEVELS = [[-1, "PreK"], [0, "K"], [1, "1st"], [2, "2nd"], [3, "3rd"], [4, "4th"], [5, "5th"]];
+const ORD = n => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
+const GRADE_LEVELS = [[-1, "PreK"], [0, "K"]].concat(Array.from({ length: 12 }, (_, i) => [i + 1, ORD(i + 1)]));
+function gradeLabel(id) { const g = state.grades.find(x => x.id === id); return g ? g.label : id + " (missing)"; }
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function toHHMM(mins) { return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0"); }
+function fromHHMM(v) { const [h, m] = v.split(":").map(Number); return h * 60 + m; }
+function subjClass(subject) {
+  const s = subject.toLowerCase();
+  if (s.includes("math")) return "math";
+  if (s.includes("read")) return "reading";
+  if (s.includes("sel") || s.includes("any")) return "sel";
+  return "other";
+}
+
+// ---------------- Tabs ----------------
+function showTab(name) {
+  for (const t of document.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === name);
+  for (const id of ["schedule", "students", "grouping", "rules"]) document.getElementById("tab-" + id).style.display = id === name ? "" : "none";
+  // Students can be renamed/added/removed on the Students tab without the
+  // grouping list hearing about it — rebuild it on every visit so it's never stale.
+  if (name === "grouping") renderGrouping();
+}
+
+// ---------------- Generate ----------------
+function generate() {
+  syncFromInputs();
+  state.result = solve(state.students, state.grades, state.settings, { seed: state.seed });
+  renderSchedule();
+  showTab("schedule");
+}
+function doShuffle() { state.seed++; generate(); }
+
+// ---------------- Schedule rendering ----------------
+function renderSchedule() {
+  const r = state.result;
+  if (!r) return;
+  const S = state.settings;
+  const errs = r.warnings.filter(w => w.level === "error");
+  const infos = r.warnings.filter(w => w.level !== "error");
+
+  // pills
+  const total = r.blocks.reduce((a, b) => a + b.len, 0);
+  const DAYS = S.days || 5;
+  let pills = `<span class="pill">Teacher group time: <b>${total} min/week</b></span>`;
+  for (let d = 0; d < DAYS; d++) {
+    const dm = r.blocks.filter(b => b.day === d).reduce((a, b) => a + b.len, 0);
+    pills += `<span class="pill">${DAY_NAMES[d].slice(0, 3)}: <b>${dm}</b></span>`;
+  }
+  // Who is short, and by how much — the number that actually matters.
+  const gotMin = {};
+  for (const b of r.blocks) for (const id of b.members) {
+    gotMin[id] = gotMin[id] || {};
+    gotMin[id][b.subject] = (gotMin[id][b.subject] || 0) + b.len;
+  }
+  const shortList = [];
+  for (const s of state.students) for (const n of s.needs) {
+    if (!n.minutes) continue;
+    const g = (gotMin[s.id] && gotMin[s.id][n.subject]) || 0;
+    if (g < n.minutes) shortList.push({ id: s.id, subject: n.subject, miss: n.minutes - g });
+  }
+  const shortTotal = shortList.reduce((a, x) => a + x.miss, 0);
+  const otherErrs = errs.filter(w => w.kind !== "shortfall" && w.kind !== "unplaced");
+
+  pills += shortTotal ? `<span class="pill err">${shortTotal} min/week short</span>`
+    : `<span class="pill ok">All minutes scheduled &#10003;</span>`;
+  if (otherErrs.length) pills += `<span class="pill err">${otherErrs.length} rule problem${otherErrs.length > 1 ? "s" : ""}</span>`;
+  if (infos.length) pills += `<span class="pill warn">${infos.length} note${infos.length > 1 ? "s" : ""}</span>`;
+  document.getElementById("pills").innerHTML = state.students.length ? pills : "";
+
+  // warnings
+  let wh = "";
+  const luTxt = (r.lunch || []).some(Boolean)
+    ? ` Your ${S.teacherLunch.minutes}-minute lunch is protected every day.` : "";
+  if (!errs.length && !infos.length) wh = `<div class="warnbox allgood">&#10003; Everything fits — no student lunch conflicts, no specials overlaps, all safety rules respected.${luTxt}</div>`;
+  if (shortTotal) {
+    wh += `<div class="warnbox error"><b>&#9888; ${shortTotal} minutes a week don't fit</b> in a ${DAYS}-day week — ` +
+      shortList.map(x => `${esc(x.id)} ${esc(x.subject)} <b>&minus;${x.miss}</b>`).join(", ") +
+      `.<div class="hint" style="margin-top:6px">These are IEP minutes, so they can't just be dropped. ` +
+      `Try a later &ldquo;day ends&rdquo; time, or check whether your grade lunch and specials times moved too.</div></div>`;
+  }
+  for (const w of otherErrs) wh += `<div class="warnbox error">&#9888; ${esc(w.text)}</div>`;
+  for (const w of infos) wh += `<div class="warnbox info">${esc(w.text)}</div>`;
+  document.getElementById("warnings").innerHTML = state.students.length ? wh : emptyStateHTML();
+
+  // grid
+  const start = S.dayStart, end = S.dayEnd, span = end - start;
+  const PX = 1.18; // px per minute
+  const H = span * PX;
+  let grid = `<div></div>` + DAY_NAMES.slice(0, DAYS).map((d, i) => {
+    const dm = r.blocks.filter(b => b.day === i).reduce((a, b) => a + b.len, 0);
+    return `<div><div class="dayhead">${d}</div><div class="daymin">${dm} min</div></div>`;
+  }).join("");
+  // time column
+  let tcol = `<div class="timecol" style="height:${H}px">`;
+  for (let m = Math.ceil(start / 60) * 60; m <= end; m += 60)
+    tcol += `<div class="tl" style="top:${(m - start) * PX}px">${fmtTime(m).replace(":00", "")}</div>`;
+  tcol += `</div>`;
+  grid += tcol;
+  for (let d = 0; d < DAYS; d++) {
+    let col = `<div class="daycol" style="height:${H}px">`;
+    for (let m = Math.ceil(start / 60) * 60; m <= end; m += 60)
+      col += `<div class="hourline" style="top:${(m - start) * PX}px"></div>`;
+    for (const bt of (S.blockedTimes || [])) {
+      if (bt.day !== -1 && bt.day !== d) continue;
+      const top = (Math.max(bt.start, start) - start) * PX, h = (Math.min(bt.end, end) - Math.max(bt.start, start)) * PX;
+      if (h <= 0) continue;
+      col += `<div class="blk blocked" style="top:${top}px;height:${h - 2}px"><span class="who">${esc(bt.label || "Unavailable")}</span></div>`;
+    }
+    const lu = (r.lunch || [])[d];
+    if (lu) {
+      const top = (lu.start - start) * PX, h = lu.len * PX;
+      col += `<div class="blk lunch" style="top:${top}px;height:${h - 2}px" title="Your lunch · ${fmtTime(lu.start)}–${fmtTime(lu.start + lu.len)}">` +
+        `<span class="who">Your lunch</span><div class="what">${fmtTime(lu.start)}–${fmtTime(lu.start + lu.len)}</div></div>`;
+    }
+    for (const b of r.blocks.filter(b => b.day === d)) {
+      const top = (b.start - start) * PX, h = b.len * PX;
+      const title = `${fmtTime(b.start)}–${fmtTime(b.start + b.len)} · ${b.subject} · ${b.members.join(", ")}`;
+      col += `<div class="blk ${subjClass(b.subject)}" style="top:${top}px;height:${h - 2}px" title="${esc(title)}">` +
+        `<span class="who">${esc(b.members.join(" + "))}</span> <span class="what">${esc(b.subject)}</span>` +
+        `<div class="what">${fmtTime(b.start)}–${fmtTime(b.start + b.len)}</div></div>`;
+    }
+    col += `</div>`;
+    grid += col;
+  }
+  document.getElementById("weekgrid").innerHTML = grid;
+  document.getElementById("weekgrid").style.gridTemplateRows = "auto auto";
+  document.getElementById("weekgrid").style.setProperty("--days", DAYS);
+
+  // minutes table
+  const sched = {};
+  for (const b of r.blocks) for (const id of b.members) {
+    sched[id] = sched[id] || {};
+    sched[id][b.subject] = (sched[id][b.subject] || 0) + b.len;
+  }
+  let mt = `<tr><th>Student</th><th>Grade</th><th>Subject</th><th>Needed</th><th>Scheduled</th><th></th><th>Sessions</th></tr>`;
+  for (const s of state.students) {
+    for (const n of s.needs) {
+      if (!n.minutes) continue;
+      const got = (sched[s.id] && sched[s.id][n.subject]) || 0;
+      const ok = got >= n.minutes;
+      const sess = r.blocks.filter(b => b.members.includes(s.id) && b.subject === n.subject)
+        .map(b => `${DAY_NAMES[b.day].slice(0, 3)} ${fmtTime(b.start)}${b.members.length > 1 ? " (w/ " + b.members.filter(m => m !== s.id).join(", ") + ")" : ""}`)
+        .join(" · ");
+      mt += `<tr><td><b>${esc(s.id)}</b></td><td>${esc(gradeLabel(s.grade))}</td><td>${esc(n.subject)}</td><td>${n.minutes}</td>` +
+        `<td>${got}</td><td class="${ok ? "statusok" : "statusbad"}">${ok ? "✓" : "✗ short " + (n.minutes - got)}</td>` +
+        `<td class="hint">${esc(sess)}</td></tr>`;
+    }
+  }
+  document.getElementById("minutes-table").innerHTML = mt;
+}
+
+// ---------------- Copy as text ----------------
+function copyText() {
+  const r = state.result;
+  if (!r) return;
+  let out = "WEEKLY PULLOUT SCHEDULE\n";
+  for (let d = 0; d < (state.settings.days || 5); d++) {
+    out += "\n" + DAY_NAMES[d].toUpperCase() + "\n";
+    const items = r.blocks.filter(b => b.day === d).map(b => ({
+      start: b.start,
+      text: `${fmtTime(b.start)}–${fmtTime(b.start + b.len)}  ${b.subject}: ${b.members.join(", ")}`,
+    }));
+    const lu = (r.lunch || [])[d];
+    if (lu) items.push({ start: lu.start, text: `${fmtTime(lu.start)}–${fmtTime(lu.start + lu.len)}  *** YOUR LUNCH ***` });
+    items.sort((a, b) => a.start - b.start);
+    if (!items.length) out += "  (none)\n";
+    for (const it of items) out += "  " + it.text + "\n";
+  }
+  navigator.clipboard.writeText(out).then(() => {
+    document.getElementById("copystatus").textContent = "Copied!";
+    setTimeout(() => document.getElementById("copystatus").textContent = "", 2000);
+  });
+}
+
+// ---------------- Students editor ----------------
+function emptyStateHTML() {
+  return `<div class="card emptystate noprint">
+    <h2>No students yet</h2>
+    <p class="hint">Add your caseload on the Students tab, open a setup you saved before, or look around with made-up students first.</p>
+    <div class="rowline">
+      <button class="primary" onclick="startDemo()">Try the demo</button>
+      <button onclick="document.getElementById('loadfile').click()">&#x1F4C2; Load setup</button>
+      <button onclick="showTab('students');addStudent()">+ Add a student</button>
+    </div>
+  </div>`;
+}
+function renderStudents() {
+  const wrap = document.getElementById("stulist");
+  if (!state.students.length) { wrap.innerHTML = emptyStateHTML(); return; }
+  wrap.innerHTML = state.students.map((s, i) => {
+    const others = state.students.filter(o => o.id !== s.id);
+    const needsRows = s.needs.map((n, j) => `
+      <div class="needrow">
+        <select onchange="state.students[${i}].needs[${j}].subject=this.value">
+          ${state.settings.subjects.map(c => `<option ${c === n.subject ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
+        <input type="number" min="0" step="5" value="${n.minutes}" onchange="state.students[${i}].needs[${j}].minutes=+this.value">
+        <span class="hint">min/week</span>
+        <button class="small danger" onclick="state.students[${i}].needs.splice(${j},1);renderStudents()">remove</button>
+      </div>`).join("");
+    const totalMin = s.needs.reduce((a, n) => a + (n.minutes || 0), 0);
+    return `<div class="stucard" id="stu-${i}">
+      <div class="stuhead" onclick="document.getElementById('stu-${i}').classList.toggle('open')">
+        <div class="avatar">${esc(s.id)}</div>
+        <div><b>${esc(s.id)}</b> &middot; ${esc(gradeLabel(s.grade))}
+          <div class="meta">${totalMin} min/week &middot; ${s.soloMode === "always" ? "always alone" : s.soloMode === "preferred" ? "prefers alone" : "can group"}${s.notWith.length ? " &middot; never with " + s.notWith.join(", ") : ""}</div>
+        </div>
+        <div class="spacer"></div>
+        <span class="hint noprint">click to edit</span>
+      </div>
+      <div class="stubody">
+        <div class="rowline">
+          <label class="inline">Initials <input type="text" style="width:70px" value="${esc(s.id)}" onchange="renameStudent(${i}, this.value)"></label>
+          <label class="inline">Grade <select onchange="state.students[${i}].grade=this.value;renderStudents()">
+            ${state.grades.map(g => `<option value="${esc(g.id)}" ${g.id === s.grade ? "selected" : ""}>${esc(g.label)}</option>`).join("")}
+            ${state.grades.some(g => g.id === s.grade) ? "" : `<option selected value="${esc(s.grade)}">(missing grade)</option>`}</select></label>
+          <label class="inline">Academic level <select onchange="state.students[${i}].level=+this.value">
+            ${LEVELS.map(([v, l]) => `<option value="${v}" ${v === s.level ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        </div>
+        <h3>Weekly minutes</h3>
+        ${needsRows}
+        <button class="small" onclick="state.students[${i}].needs.push({subject:state.settings.subjects[0]||'Math',minutes:60});renderStudents()">+ add subject</button>
+        <h3>Grouping</h3>
+        <div class="rowline">
+          <label class="inline"><input type="radio" name="solo-${i}" ${s.soloMode === "always" ? "checked" : ""} onchange="state.students[${i}].soloMode='always';groupingChanged()"> Always pull alone</label>
+          <label class="inline"><input type="radio" name="solo-${i}" ${s.soloMode === "preferred" ? "checked" : ""} onchange="state.students[${i}].soloMode='preferred';groupingChanged()"> Alone, unless listed under &ldquo;OK with&rdquo;</label>
+          <label class="inline"><input type="radio" name="solo-${i}" ${s.soloMode === "open" ? "checked" : ""} onchange="state.students[${i}].soloMode='open';groupingChanged()"> Can be grouped</label>
+        </div>
+        ${s.soloMode !== "always" ? `
+        <div class="rowline"><b style="font-size:12.5px">Never group with (safety):</b>
+          <span class="chips">${others.map(o => chip(i, "notWith", o.id, s.notWith.includes(o.id))).join("")}</span></div>
+        <div class="rowline"><b style="font-size:12.5px">OK with (overrides level/grade gaps${s.soloMode === "preferred" ? "; required for grouping this student" : ""}):</b>
+          <span class="chips">${others.map(o => chip(i, "okWith", o.id, s.okWith.includes(o.id))).join("")}</span></div>` : ""}
+        <h3>Notes</h3>
+        <textarea rows="2" onchange="state.students[${i}].notes=this.value">${esc(s.notes || "")}</textarea>
+        <div class="rowline"><button class="small danger" onclick="removeStudent(${i})">Remove ${esc(s.id)} from caseload</button></div>
+      </div>
+    </div>`;
+  }).join("");
+}
+// ---------------- Grouping tab ----------------
+const SOLO_LABEL = { always: "Always alone", preferred: "Alone unless listed", open: "Can be grouped" };
+
+// Uses exactly the same solve as the Generate button, so this readout can never
+// disagree with the schedule she gets. ~160ms, fast enough to run on every toggle.
+function groupingImpact() {
+  syncFromInputs();
+  const r = solve(state.students, state.grades, state.settings, { seed: state.seed });
+  let short = 0;
+  for (const s of state.students) for (const n of s.needs) {
+    if (!n.minutes) continue;
+    const got = r.blocks.filter(b => b.members.includes(s.id) && b.subject === n.subject)
+      .reduce((a, b) => a + b.len, 0);
+    short += Math.max(0, n.minutes - got);
+  }
+  const pairs = {};
+  for (const b of r.blocks) {
+    if (b.members.length < 2) continue;
+    const key = b.members.slice().sort().join(" + ");
+    pairs[key] = (pairs[key] || 0) + b.len;
+  }
+  return { short, pairs };
+}
+
+function renderGrouping() {
+  const S = state.settings;
+  document.getElementById("grouping-grid").innerHTML = `
+    <label>Max group size <input type="number" id="set-maxGroupSize" min="1" max="8" value="${S.maxGroupSize}" onchange="groupingChanged()"><span class="hint">How many kids fit in the room at once</span></label>
+    <label>Max grade span in a group <input type="number" id="set-maxGradeGap" min="0" max="12" value="${S.maxGradeGap}" onchange="groupingChanged()"><span class="hint">e.g. 2 lets 3rd&ndash;5th mix, not K&ndash;5th</span></label>
+    <label>Max level gap in a group <input type="number" id="set-maxLevelGap" min="0" max="6" value="${S.maxLevelGap}" onchange="groupingChanged()"><span class="hint">Academic levels apart; &ldquo;OK with&rdquo; overrides</span></label>
+  `;
+
+  document.getElementById("grouping-list").innerHTML = state.students.map((s, i) => {
+    const others = state.students.filter(o => o.id !== s.id);
+    const modes = ["always", "preferred", "open"].map(m =>
+      `<label class="inline"><input type="radio" name="g-solo-${i}" ${s.soloMode === m ? "checked" : ""}
+        onchange="state.students[${i}].soloMode='${m}';groupingChanged()"> ${SOLO_LABEL[m]}</label>`).join("");
+    return `<div class="grouprow">
+      <div class="grouphead"><span class="avatar sm">${esc(s.id)}</span>
+        <span class="hint">${esc(gradeLabel(s.grade))} &middot; ${s.needs.reduce((a, n) => a + (n.minutes || 0), 0)} min/week</span></div>
+      <div class="rowline">${modes}</div>
+      ${s.soloMode !== "always" ? `
+      <div class="rowline"><span class="glabel">Never with</span>
+        <span class="chips">${others.map(o => chip(i, "notWith", o.id, s.notWith.includes(o.id))).join("")}</span></div>
+      <div class="rowline"><span class="glabel">OK with</span>
+        <span class="chips">${others.map(o => chip(i, "okWith", o.id, s.okWith.includes(o.id))).join("")}</span></div>` : ""}
+      ${s.notes ? `<div class="hint" style="margin-top:4px">${esc(s.notes)}</div>` : ""}
+    </div>`;
+  }).join("");
+
+  const { short, pairs } = groupingImpact();
+  const pairText = Object.keys(pairs).length
+    ? Object.entries(pairs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} <b>${v}</b> min`).join(" &middot; ")
+    : "nobody is grouped &mdash; every session is 1:1";
+  document.getElementById("grouping-impact").innerHTML = short
+    ? `<div class="warnbox error"><b>&#9888; ${short} minutes a week don't fit</b> with these grouping rules.
+         <div class="hint" style="margin-top:6px">Groups formed: ${pairText}<br>
+         This is one arrangement &mdash; <b>Try another arrangement</b> sometimes finds a better fit for the same rules.</div></div>`
+    : `<div class="warnbox allgood"><b>&#10003; Everything fits</b> with these grouping rules.
+         <div class="hint" style="margin-top:6px">Groups formed: ${pairText}</div></div>`;
+}
+
+function groupingChanged() {
+  renderStudents();
+  renderGrouping();
+}
+
+function chip(i, field, oid, on) {
+  return `<label class="${on ? "on" : ""}"><input type="checkbox" ${on ? "checked" : ""} onchange="toggleList(${i},'${field}','${esc(oid)}',this.checked)">${esc(oid)}</label>`;
+}
+function toggleList(i, field, oid, on) {
+  const arr = state.students[i][field];
+  const idx = arr.indexOf(oid);
+  if (on && idx === -1) arr.push(oid);
+  if (!on && idx !== -1) arr.splice(idx, 1);
+  groupingChanged();
+}
+function renameStudent(i, newId) {
+  newId = newId.trim().toUpperCase().slice(0, 4) || state.students[i].id;
+  const old = state.students[i].id;
+  if (state.students.some((s, j) => j !== i && s.id === newId)) { alert("Another student already has those initials."); renderStudents(); return; }
+  state.students[i].id = newId;
+  for (const s of state.students) {
+    s.notWith = s.notWith.map(x => x === old ? newId : x);
+    s.okWith = s.okWith.map(x => x === old ? newId : x);
+  }
+  renderStudents();
+}
+function addStudent() {
+  let n = 1; while (state.students.some(s => s.id === "S" + n)) n++;
+  if (!state.grades.length) { alert("Add a grade on the School day & rules tab first."); return; }
+  const g = state.grades.find(x => x.id === "3") || state.grades[0];
+  const subj = state.settings.subjects.includes("Reading") ? "Reading" : (state.settings.subjects[0] || "Reading");
+  state.students.push({ id: "S" + n, grade: g.id, level: 0, soloMode: "open", okWith: [], notWith: [], needs: [{ subject: subj, minutes: 60 }], notes: "" });
+  renderStudents();
+  const el = document.getElementById("stu-" + (state.students.length - 1));
+  if (el) { el.classList.add("open"); el.scrollIntoView({ behavior: "smooth" }); }
+}
+function removeStudent(i) {
+  const id = state.students[i].id;
+  if (!confirm("Remove " + id + " from the caseload?")) return;
+  state.students.splice(i, 1);
+  for (const s of state.students) {
+    s.notWith = s.notWith.filter(x => x !== id);
+    s.okWith = s.okWith.filter(x => x !== id);
+  }
+  renderStudents();
+}
+
+// ---------------- Rules editor ----------------
+function renderRules() {
+  // grades table
+  let gt = `<tr><th>Grade / class name</th><th>Grade level</th><th>Earliest pull</th><th>Lunch</th><th>Specials</th><th></th></tr>`;
+  state.grades.forEach((g, i) => {
+    gt += `<tr><td><input type="text" style="width:150px" value="${esc(g.label)}" onchange="renameGrade(${i}, this.value)"></td>
+      <td><select onchange="state.grades[${i}].num=+this.value">
+        ${GRADE_LEVELS.map(([v, l]) => `<option value="${v}" ${v === g.num ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+      <td><input type="time" value="${toHHMM(g.earliestPull)}" onchange="state.grades[${i}].earliestPull=fromHHMM(this.value)"></td>
+      <td><input type="time" value="${toHHMM(g.lunch[0])}" onchange="state.grades[${i}].lunch[0]=fromHHMM(this.value)"> –
+          <input type="time" value="${toHHMM(g.lunch[1])}" onchange="state.grades[${i}].lunch[1]=fromHHMM(this.value)"></td>
+      <td><input type="time" value="${toHHMM(g.specials[0])}" onchange="state.grades[${i}].specials[0]=fromHHMM(this.value)"> –
+          <input type="time" value="${toHHMM(g.specials[1])}" onchange="state.grades[${i}].specials[1]=fromHHMM(this.value)"></td>
+      <td><button class="small danger noprint" onclick="removeGrade(${i})">remove</button></td></tr>`;
+  });
+  document.getElementById("grades-table").innerHTML = gt;
+
+  // subjects
+  document.getElementById("subjects-list").innerHTML = state.settings.subjects.map((sub, i) => `
+    <div class="rowline">
+      <input type="text" style="width:180px" value="${esc(sub)}" onchange="renameSubject(${i}, this.value)">
+      <span class="hint">${subjectUsers(sub).length ? "used by " + subjectUsers(sub).map(esc).join(", ") : "not used"}</span>
+      <button class="small danger" onclick="removeSubject(${i})">remove</button>
+    </div>`).join("");
+
+  // settings
+  const S = state.settings;
+  const L = S.teacherLunch || (S.teacherLunch = defaultSettings().teacherLunch);
+  document.getElementById("settings-grid").innerHTML = `
+    <label>School week
+      <select id="set-days">
+        ${[4, 5].map(n => `<option value="${n}" ${(S.days || 5) === n ? "selected" : ""}>${n} days (${DAY_NAMES[0].slice(0,3)}&ndash;${DAY_NAMES[n-1].slice(0,3)})</option>`).join("")}
+      </select>
+      <span class="hint">Which days you actually see students</span></label>
+    <label>Day starts <input type="time" id="set-dayStart" value="${toHHMM(S.dayStart)}"><span class="hint">Earliest any pull can begin</span></label>
+    <label>Day ends <input type="time" id="set-dayEnd" value="${toHHMM(S.dayEnd)}"><span class="hint">All groups end by this time</span></label>
+    <label>Preferred session length <input type="number" id="set-preferredSessionLen" min="15" max="60" step="5" value="${S.preferredSessionLen}"><span class="hint">Minutes; the tool adjusts when it divides better</span></label>
+    <label>Specials overlap allowed <input type="number" id="set-specialsOverlapAllowed" min="0" max="45" step="5" value="${S.specialsOverlapAllowed}"><span class="hint">Minutes a pull may cut into specials (0 = never)</span></label>
+    <label>Passing time between groups <input type="number" id="set-transitionMinutes" min="0" max="15" step="5" value="${S.transitionMinutes}"><span class="hint">Minutes to walk kids back / pick up next group</span></label>
+    <label>Your lunch
+      <span class="inline">
+        <input type="checkbox" id="set-lunchEnabled" ${L.enabled ? "checked" : ""}>
+        <input type="number" id="set-lunchMinutes" min="15" max="60" step="5" value="${L.minutes}"> min
+      </span>
+      <span class="hint">Protected break kept clear of every pull</span></label>
+    <label>Lunch somewhere between
+      <span class="inline">
+        <input type="time" id="set-lunchWindowStart" value="${toHHMM(L.windowStart)}"> &ndash;
+        <input type="time" id="set-lunchWindowEnd" value="${toHHMM(L.windowEnd)}">
+      </span>
+      <span class="hint">The tool picks the exact time, per day</span></label>
+  `;
+
+  // blocked times
+  const bl = (S.blockedTimes || []).map((bt, i) => `
+    <div class="rowline">
+      <select onchange="state.settings.blockedTimes[${i}].day=+this.value">
+        <option value="-1" ${bt.day === -1 ? "selected" : ""}>Every day</option>
+        ${DAY_NAMES.slice(0, S.days || 5).map((d, j) => `<option value="${j}" ${bt.day === j ? "selected" : ""}>${d}</option>`).join("")}
+      </select>
+      <input type="time" value="${toHHMM(bt.start)}" onchange="state.settings.blockedTimes[${i}].start=fromHHMM(this.value)"> –
+      <input type="time" value="${toHHMM(bt.end)}" onchange="state.settings.blockedTimes[${i}].end=fromHHMM(this.value)">
+      <input type="text" placeholder="label (e.g. bus duty)" value="${esc(bt.label || "")}" onchange="state.settings.blockedTimes[${i}].label=this.value">
+      <button class="small danger" onclick="state.settings.blockedTimes.splice(${i},1);renderRules()">remove</button>
+    </div>`).join("");
+  document.getElementById("blocked-list").innerHTML = bl || `<p class="hint">None yet.</p>`;
+}
+function addBlocked() {
+  state.settings.blockedTimes = state.settings.blockedTimes || [];
+  state.settings.blockedTimes.push({ day: -1, start: t(8, 0), end: t(8, 30), label: "" });
+  renderRules();
+}
+// ---------------- Grades & subjects editing ----------------
+function renameGrade(i, label) {
+  label = label.trim();
+  if (label) state.grades[i].label = label;
+  renderRules(); renderStudents(); renderGrouping();
+}
+function addGrade() {
+  let n = 1; while (state.grades.some(g => g.id === "G" + n)) n++;
+  const last = state.grades[state.grades.length - 1];
+  state.grades.push({ id: "G" + n, label: "New class", num: last ? Math.min(12, last.num + 1) : 0,
+    earliestPull: state.settings.dayStart, lunch: [t(11,30), t(12,0)], specials: [t(13,0), t(13,45)] });
+  renderRules(); renderStudents();
+}
+function removeGrade(i) {
+  const g = state.grades[i];
+  const users = state.students.filter(s => s.grade === g.id).map(s => s.id);
+  if (users.length) { alert(`Move ${users.join(", ")} to another grade first (Students tab).`); return; }
+  if (!confirm(`Remove "${g.label}"?`)) return;
+  state.grades.splice(i, 1);
+  renderRules(); renderStudents();
+}
+function subjectUsers(sub) {
+  return state.students.filter(s => s.needs.some(n => n.subject === sub)).map(s => s.id);
+}
+function renameSubject(i, name) {
+  name = name.trim();
+  const old = state.settings.subjects[i];
+  if (!name || name === old) { renderRules(); return; }
+  if (state.settings.subjects.includes(name)) { alert("There's already a subject called " + name + "."); renderRules(); return; }
+  state.settings.subjects[i] = name;
+  for (const s of state.students) for (const n of s.needs) if (n.subject === old) n.subject = name;
+  renderRules(); renderStudents();
+}
+function addSubject() {
+  let name = "New subject", n = 2;
+  while (state.settings.subjects.includes(name)) name = "New subject " + n++;
+  state.settings.subjects.push(name);
+  renderRules();
+}
+function removeSubject(i) {
+  const sub = state.settings.subjects[i];
+  const users = subjectUsers(sub);
+  if (users.length) { alert(`${users.join(", ")} still ${users.length > 1 ? "have" : "has"} ${sub} minutes. Change those first (Students tab).`); return; }
+  state.settings.subjects.splice(i, 1);
+  renderRules();
+}
+
+// ---------------- New year ----------------
+function startNewYear() {
+  if (!confirm("Start a new year? This removes every student. Grade times, subjects and rules are kept.")) return;
+  if (confirm("Download a backup of the current setup first? (Recommended)")) saveSetup();
+  state.students = [];
+  renderStudents(); renderGrouping(); generate();
+  showTab("students");
+}
+
+// ---------------- Demo ----------------
+let demoMode = false;
+function setDemoMode(on) {
+  demoMode = on;
+  document.getElementById("demobanner").style.display = on ? "" : "none";
+  if (on) setSaveStatus("Demo mode - changes aren't saved");
+}
+function startDemo() {
+  setDemoMode(true);
+  applySetup({ students: demoStudents(), grades: defaultGrades(), settings: defaultSettings(), seed: 1 });
+  generate();
+}
+function exitDemo() {
+  // reload without ?demo; boot restores whatever this browser had saved
+  location.href = location.pathname;
+}
+function keepDemo() {
+  let hasSaved = false;
+  try { hasSaved = !!localStorage.getItem(STORE_KEY); } catch (e) {}
+  if (hasSaved && !confirm("Replace the setup saved on this computer with the demo students?")) return;
+  setDemoMode(false);
+  if (new URLSearchParams(location.search).has("demo")) history.replaceState(null, "", location.pathname);
+  lastSaved = null;
+  autosave();
+}
+
+// ---------------- Autosave (this browser only) ----------------
+// Everything stays on this device: localStorage is never sent anywhere.
+const STORE_KEY = "pullout-sched:setup:v1";
+let lastSaved = null;
+function setupJSON() {
+  return JSON.stringify({ students: state.students, grades: state.grades, settings: state.settings, seed: state.seed });
+}
+function setSaveStatus(text, bad) {
+  const el = document.getElementById("savestatus");
+  if (!el) return;
+  el.textContent = text;
+  el.parentElement.classList.toggle("bad", !!bad);
+}
+function autosave() {
+  if (demoMode) return; // the demo is a sandbox: never overwrite a real saved setup
+  syncFromInputs();
+  const json = setupJSON();
+  if (json === lastSaved) return;
+  try {
+    localStorage.setItem(STORE_KEY, json);
+    lastSaved = json;
+    setSaveStatus("Changes saved on this computer");
+  } catch (e) {
+    setSaveStatus("This browser won't keep changes - use Save setup before closing", true);
+  }
+}
+let saveTimer = null;
+function queueAutosave() { clearTimeout(saveTimer); saveTimer = setTimeout(autosave, 0); }
+function restoreSaved() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); }
+  catch (e) { setSaveStatus("This browser won't keep changes - use Save setup before closing", true); return false; }
+  if (!raw) return false;
+  try { applySetup(normalizeSetup(JSON.parse(raw))); lastSaved = raw; setSaveStatus("Loaded your saved setup from this computer"); return true; }
+  catch (e) { setSaveStatus("Couldn't read the saved setup on this computer - showing the defaults", true); return false; }
+}
+function forgetThisComputer() {
+  if (!confirm("Remove your students and settings from this browser? Use this on a shared computer. The page will go back to the starting setup.")) return;
+  const backup = confirm("Download a backup first? (Recommended)");
+  if (backup) saveSetup();
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  // give the backup download a moment to start before the page reloads
+  setTimeout(() => location.reload(), backup ? 800 : 0);
+}
+
+function syncFromInputs() {
+  const S = state.settings;
+  const g = id => document.getElementById("set-" + id);
+  if (!g("dayStart")) return;
+  S.dayStart = fromHHMM(g("dayStart").value);
+  S.dayEnd = fromHHMM(g("dayEnd").value);
+  if (g("days")) {
+    S.days = +g("days").value;
+    // drop blocked times pinned to a day that no longer exists
+    S.blockedTimes = (S.blockedTimes || []).filter(bt => bt.day === -1 || bt.day < S.days);
+  }
+  // grouping knobs live on the Grouping tab, so guard each one
+  for (const k of ["maxGroupSize", "preferredSessionLen", "specialsOverlapAllowed", "transitionMinutes", "maxGradeGap", "maxLevelGap"])
+    if (g(k)) S[k] = +g(k).value;
+  if (g("lunchEnabled")) {
+    S.teacherLunch = S.teacherLunch || defaultSettings().teacherLunch;
+    S.teacherLunch.enabled = g("lunchEnabled").checked;
+    S.teacherLunch.minutes = +g("lunchMinutes").value;
+    S.teacherLunch.windowStart = fromHHMM(g("lunchWindowStart").value);
+    S.teacherLunch.windowEnd = fromHHMM(g("lunchWindowEnd").value);
+  }
+}
+
+// ---------------- Save / load ----------------
+// renderRules/renderGrouping must run before generate(): syncFromInputs reads the
+// settings and group-limit inputs back from the DOM, so stale ones would silently
+// overwrite the values just loaded.
+function applySetup(setup) {
+  state.students = setup.students;
+  state.grades = setup.grades;
+  state.settings = setup.settings;
+  state.seed = setup.seed;
+  renderStudents(); renderRules(); renderGrouping();
+}
+function saveSetup() {
+  syncFromInputs();
+  const data = JSON.stringify({ students: state.students, grades: state.grades, settings: state.settings, seed: state.seed }, null, 2);
+  const blob = new Blob([data], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pullout-schedule-setup.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function loadSetup(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      applySetup(normalizeSetup(JSON.parse(reader.result)));
+      if (demoMode) { setDemoMode(false); history.replaceState(null, "", location.pathname); }
+      generate();
+      autosave();
+    } catch (e) {
+      alert("That file doesn't look like a saved setup from this tool.");
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value = "";
+}
+
+// ---------------- Boot ----------------
+window.addEventListener("beforeprint", () => showTab("schedule"));
+if (new URLSearchParams(location.search).has("demo")) {
+  startDemo();        // shareable demo link: ?demo
+} else {
+  if (!restoreSaved()) {
+    renderStudents();
+    renderRules();
+    renderGrouping(); // must precede generate(): it renders the group-limit inputs
+  }
+  generate();
+}
+// Nothing is written until she actually changes something.
+if (lastSaved === null) {
+  lastSaved = setupJSON();
+  if (!demoMode && !document.getElementById("savestatus").textContent) setSaveStatus("Your changes are kept on this computer automatically");
+}
+// Inline handlers mutate state on change/click; save right after they run.
+document.addEventListener("change", queueAutosave);
+document.addEventListener("click", queueAutosave);
+
+</script>
+</body>
+</html>
